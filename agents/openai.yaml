@@ -1,0 +1,4 @@
+interface:
+  display_name: "半圆形文旅宣传片"
+  short_description: "为城市和地区制作半圆构图、双语字幕、原创配乐与鼓点同步的文旅短片"
+  default_prompt: "用 $vv-semicircle-travel 做一支湖南半圆形文旅宣传片，约 20 秒，原创配乐，按鼓点切换景物。"
