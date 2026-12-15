@@ -23,6 +23,8 @@ def video(path):
  return info,v,gaps
 info,v,gaps=video('film.mp4')
 clean,raw,change=video('clean.mp4')
+from motion import audit
+audit(raw)
 assert len(clean['streams'])==1 and abs(float(info['streams'][1]['duration'])-N/30)<.025
 assert np.quantile(np.mean(abs(v[:,83:,:,:].astype('f')-raw[:,83:,:,:]),axis=(1,2,3)),.99)<3.25
 assert np.min(np.mean(abs(v[:,34:67,103:217].astype('f')-raw[:,34:67,103:217]),axis=(1,2,3)))>1.

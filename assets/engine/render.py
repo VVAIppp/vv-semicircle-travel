@@ -5,6 +5,7 @@ import numpy as np
 from PIL import Image,ImageDraw,ImageFont,ImageFilter
 import moderngl as gl
 from flight import Birds
+from media import sources
 from plan import frames,shots,meta,root,N
 w,h=1920,1080
 modes='harbour motes sunset diving wind bridge mist steam spray salt glow shine coast flurry aurora shallows burst rock still'.split()
@@ -13,10 +14,10 @@ def stamp(f):
  return f"00:{ms//60000:02d}:{ms//1000%60:02d},{ms%1000:03d}"
 def timeline():
  with open('edit/titles.srt','w',encoding='utf-8-sig') as out,open('edit/beat-map.csv','w',encoding='utf-8-sig',newline='') as b:
-  tab=csv.writer(b);tab.writerow(['镜号','入点帧','出点帧（不含）','入点秒','鼓声音频采样点','时长帧','中文','English','文件','动效'])
+  tab=csv.writer(b);tab.writerow(['镜号','入点帧','出点帧（不含）','入点秒','鼓声音频采样点','时长帧','中文','English','文件','动效','源入点帧'])
   for i,(s,e,r) in enumerate(zip(frames,frames[1:],shots)):
    out.write(f"{i+1}\n{stamp(s)} --> {stamp(e)}\n{r['zh']}\n{r['en']}\n\n")
-   tab.writerow([i+1,s,e,f'{s/30:.6f}',s*1600,e-s,r['zh'],r['en'],'art/'+r['id']+'.png',r['effect']])
+   tab.writerow([i+1,s,e,f'{s/30:.6f}',s*1600,e-s,r['zh'],r['en'],sources[i].path.as_posix(),'source' if sources[i].dynamic else r['effect'],sources[i].start])
 def face(n,sz,axes):
  font=meta.get('cn_font' if n.startswith('Noto') else 'en_font') or str(Path(os.environ.get('WINDIR','C:/Windows'))/'Fonts'/n)
  a=ImageFont.truetype(font,sz)
@@ -70,27 +71,46 @@ void main(){
   self.prog['art']=0;self.prog['label']=1
   self.blank=ctx.texture((1,1),4,bytes(4))
   self.images=[]
- def set(self,i):
+  self.reader=None
+ def close_reader(self):
+  if self.reader is not None:self.reader.close()
+  self.reader=None
+ def set(self,i,pilot=False):
+  self.close_reader()
   for o in self.images:o.release()
   r=self.r=shots[i]
   self.i=i
-  im=Image.open('art/'+r['id']+'.png').convert('RGB')
-  if abs(im.width/im.height-16/9)>.045:raise ValueError('Reframe source as 16:9: '+r['id'])
-  lab=words(r)
-  Path('labels').mkdir(exist_ok=True)
-  lab.save(f'labels/{i:02d}.png',compress_level=3)
-  self.images=[self.ctx.texture(im.size,3,im.tobytes()),self.ctx.texture((w,h),4,lab.tobytes())]
+  src=sources[i]
+  if src.dynamic:
+   self.reader=src.decode()
+   self.loaded=-1
+   texture=self.ctx.texture((w,h),3)
+  else:
+   im=Image.open(src.path).convert('RGB')
+   if abs(im.width/im.height-16/9)>.045:raise ValueError('Reframe source as 16:9: '+r['id'])
+   texture=self.ctx.texture(im.size,3,im.tobytes())
+  lab=Image.new('RGBA',(w,h)) if pilot else words(r)
+  if not pilot:
+   Path('labels').mkdir(exist_ok=True)
+   lab.save(f'labels/{i:02d}.png',compress_level=3)
+  self.images=[texture,self.ctx.texture((w,h),4,lab.tobytes())]
   for obj in self.images:
    obj.repeat_x=False;obj.repeat_y=False;obj.filter=(gl.LINEAR,gl.LINEAR)
   self.images[0].use(0)
-  self.prog['apex']=float(r['y0']);self.prog['motif']=modes.index(r['effect'])
+  self.prog['apex']=float(r['y0']);self.prog['motif']=modes.index('still' if src.dynamic else r['effect'])
  def draw(self,k,clean=False):
   r=self.r;i=self.i
   n=frames[i+1]-frames[i]
   p=k/n;t=k/30
   z=float(r['zoom']);height=float(r['y1'])
   drift=.011*(p-.5)*(-1 if i%2 else 1)
-  if r['role']=='hero':
+  if self.reader is not None:
+   # Fixed framing for moving sources. Never advance twice for clean and titled outputs.
+   drift=0.
+   while self.loaded<k:
+    self.images[0].write(next(self.reader))
+    self.loaded+=1
+  elif r['role']=='hero':
    tail=N-frames[-2]
    k=tail+k if i==0 else k
    p=k/(tail+frames[1]);t=p*4.
@@ -109,7 +129,7 @@ void main(){
   for loc,val in [('zoom',z),('side',drift),('height',height),('clockT',t),('phase',p)]:
    self.prog[loc]=float(val)
   (self.blank if clean else self.images[1]).use(1)
-  multi=r['role']=='hero' and r['birds']=='1'
+  multi=self.reader is None and r['role']=='hero' and r['birds']=='1'
   target=self.ms if multi else self.fbo
   target.use();target.clear()
   self.quad.render(mode=gl.TRIANGLES,vertices=3)
@@ -128,12 +148,30 @@ def proof(film):
   if i==0:
    pic.resize((2048,1152),Image.Resampling.LANCZOS).save('review/cover.png')
  proof.save('review/proof.jpg',quality=95)
-def encoder(clean):
- dest='clean.mp4' if clean else 'film.mp4'
+def encoder(clean,dest=None):
+ if dest is None:dest='clean.mp4' if clean else 'film.mp4'
  args=['ffmpeg','-nostdin','-y','-v','error','-f','rawvideo','-pixel_format','rgb24','-video_size',f'{w}x{h}','-framerate','30','-i','pipe:0']
  if not clean:args+=['-i','audio/score.wav','-map','0:v','-map','1:a','-c:a','aac','-b:a','320k','-ar','48000']
  args+=['-vf','scale=out_color_matrix=bt709:out_range=tv:flags=lanczos+accurate_rnd+full_chroma_int,format=yuv420p','-color_primaries','bt709','-color_trc','bt709','-colorspace','bt709','-color_range','tv','-c:v','libx264','-preset','fast','-threads','8','-crf','14' if clean else '15','-force_key_frames',','.join('%.7f'%(f/30) for f in frames[:-1]),'-movflags','+faststart','-metadata','title='+meta['title']+' | '+meta['english'],dest]
  return subprocess.Popen(args,stdin=subprocess.PIPE)
+def pilot(film,ids):
+ if len(set(ids))!=2:raise ValueError('Choose two distinct IDs')
+ indices=[]
+ for key in ids:
+  src=next((s for s in sources if s.dynamic and s.key==key),None)
+  if src is None:raise ValueError('Missing motion source for '+key)
+  src.validate()
+  indices.append(src.index)
+ enc=encoder(True,'review/pilot.mp4')
+ try:
+  for i in indices:
+   film.set(i,pilot=True)
+   for k in range(sources[i].count):enc.stdin.write(film.draw(k,True))
+ finally:
+  enc.stdin.close()
+  code=enc.wait()
+ if code:raise RuntimeError(code)
+ print('Inspect review/pilot.mp4 at normal speed')
 def movie(film):
  exports=[encoder(False),encoder(True)]
  try:
@@ -147,7 +185,11 @@ def movie(film):
   codes=[x.wait() for x in exports]
   if any(codes):raise RuntimeError(codes)
 if __name__=='__main__':
- timeline()
  f=Film()
- if '--proof' in sys.argv:proof(f)
- else:movie(f)
+ try:
+  if '--pilot' in sys.argv:pilot(f,sys.argv[2:])
+  else:
+   timeline()
+   if '--proof' in sys.argv:proof(f)
+   else:movie(f)
+ finally:f.close_reader()
