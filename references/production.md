@@ -4,7 +4,7 @@
 
 模板在 Windows、Python 3.13、FFmpeg/ffprobe、OpenGL 3.3 以上环境验证。Python 依赖见 [requirements.txt](../scripts/requirements.txt)。缺少依赖时先检查现有虚拟环境，也可在工程目录创建本地虚拟环境。需支持 libx264 的 FFmpeg。内置渲染器为横屏 1920 × 1080，30 fps。若用户指定不同画幅、帧率或动画方式，调整新工程内的脚本和排版并重新验证。
 
-下列示例在项目根目录用 PowerShell 执行，$skill 是本技能目录绝对路径，$out 是未使用的新目录。先读[动态素材与试片](motion.md)，默认增强模式需要至少两个不同的动态 ID。脚本无需澳洲工程、样片或联网即可完成已备图项目的配乐和剪辑。
+下列示例在项目根目录用 PowerShell 执行，$skill 是本技能目录绝对路径，$out 是未使用的新目录。脚本无需澳洲工程、样片或联网即可完成已备图项目的配乐和剪辑。
 
 ```powershell
 $out = 'outputs/Travel_New'
@@ -20,8 +20,7 @@ python -B -X utf8 "$out/edit/build.py" score
 
 |字段|填写方式|
 |---|---|
-|id|仅字母、数字、下划线和连字符。关联同名无字视频、连续帧或图片。首末两行设置相同 ID|
-|media、in_frame|素材类型及 30 fps 源入点，详见[动态素材](motion.md)|
+|id|仅字母、数字、下划线和连字符。对应 art/00.png 等 16:9 无字图。首末两行设置相同 ID|
 |zh、en|双语标题。中间全角分隔点使用 ·。一般英文使用大写|
 |y0、y1|原图弧顶及目标弧顶距上边的比例。默认 0.47|
 |zoom|起始放大倍数。先试 1.03，必要时增加，避免截掉识别信息|
@@ -53,6 +52,6 @@ python -B -X utf8 "$out/edit/build.py" pack
 
 - proof 读图和 TSV，排字后查看 review/proof.jpg 并按需检查单镜大图。文字、位置或标签有错先修。手动填写 sources.md。
 - render 导出 film.mp4、无字无声 clean.mp4、edit/titles.srt、edit/beat-map.csv、透明 PNG 及 timeline.xml。XML 是 Final Cut Pro 7 交换格式，移动工程后执行 edit/exchange.py 重建路径。结构检查不等于在剪辑软件中实测导入。
-- check 先查看 review/motion.json 和 review/motion.jpg。脚本从两条视频回读画面，检查切点、字幕覆盖及音频整体偏移，比较单独鼓轨和成片音轨。查看 review/contact.jpg、sync.csv、measurements.json。遇到弱切口检查相邻镜头，遇到弱起音检查鼓声瞬态。按实际分轨数据报告峰值偏差，不能只报调度时刻。播放或抽听最终音轨。
-- pack 打包工程并校验 ZIP。默认包含成片、所用视频原文件、序列、图片、音色、分轨、无字片、脚本、字幕及素材记录。若存在不可再分发的输入，只交付可分发部分并说明。
+- check 从两条视频回读画面，检查切点、字幕覆盖及音频整体偏移，比较单独鼓轨和成片音轨。查看 review/contact.jpg、sync.csv、measurements.json。遇到弱切口检查相邻镜头，遇到弱起音检查鼓声瞬态。按实际分轨数据报告峰值偏差，不能只报调度时刻。播放或抽听最终音轨。
+- pack 打包工程并校验 ZIP。默认包含图、音色、分轨、无字片、脚本、字幕及素材记录。若存在不可再分发的输入，只交付可分发部分并说明。
 - all 依次运行 score、proof、render、check、pack。调整过帧数必须重新 score。脚本不自动检索景点或生成图片，选题、生图、观感审查由使用 Skill 的助手负责。
